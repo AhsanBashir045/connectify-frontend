@@ -1,0 +1,343 @@
+import { useEffect, useState } from "react";
+import { useNavigate, NavLink } from "react-router-dom";
+import { toast } from 'react-toastify';
+import { Edit2, User, ChevronLeft, ChevronRight } from 'lucide-react';
+import axiosInstance from "../../utills/privateIntercept";
+import Loader from "../../utills/loader";
+import ProposalModal from "./influencerDashboardComponents/proposalModal";
+import ProfileEditor from './ProfileEditor';
+import CampaignCard from "./influencerDashboardComponents/CampaignCard";
+
+export default function InfluencerDashboard() {
+  const [campaigns, setCampaigns] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedCampaign, setSelectedCampaign] = useState(null);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [influencerData, setInfluencerData] = useState(null);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("All");
+  const [page, setPage] = useState(1);
+  const [limit] = useState(5);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
+
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchInfluencerData();
+  }, []);
+
+  useEffect(() => {
+    fetchCampaigns();
+  }, [page, status]);
+
+  const fetchInfluencerData = async () => {
+    try {
+      const response = await axiosInstance.get('/api/user/me');
+      const user = response.data?.user || response.data || {};
+      const profile = response.data?.profile || response.data?.data?.profile || response.data?.data || {};
+      setInfluencerData({
+        ...profile,
+        name: profile.name || user.name,
+        email: profile.email || user.email,
+      });
+    } catch (error) {
+      console.error('Error fetching influencer data:', error);
+      toast.error('Failed to load influencer data');
+    }
+  };
+
+  const fetchCampaigns = async () => {
+    try {
+      setLoading(true);
+      const params = { page, limit };
+      if (status !== "All") {
+        params.status = status.toLowerCase();
+      }
+      const res = await axiosInstance.get("/api/campaigns", { params });
+      const data = res.data?.data || {};
+      setCampaigns(data.campaigns || []);
+      setTotalPages(data.totalPages || 1);
+      setTotal(data.total || 0);
+    } catch (error) {
+      console.error("Error fetching campaigns:", error);
+      toast.error("Failed to load campaigns");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openProposalModal = (campaign) => {
+    console.log('Opening proposal modal for campaign:', campaign);
+    setSelectedCampaign(campaign);
+    setIsModalOpen(true);
+  };
+
+  const openCampaignView = (campaign) => {
+    if (!campaign) return;
+    const campaignId = campaign._id || campaign.id;
+    if (!campaignId) return;
+    navigate(`/campaigns/${campaignId}`, { state: { campaign } });
+  };
+
+  const openBrandProfile = (campaign) => {
+    if (!campaign) return;
+    const rawName = campaign.brand_id?.name || campaign.brand;
+    if (!rawName) return;
+    const slug = String(rawName).trim().toLowerCase().replace(/\s+/g, "-");
+    navigate(`/profile/brand/${slug}`);
+  };
+
+  const handleChatNow = async (campaign) => {
+    try {
+      const res = await axiosInstance.post("/api/chats/open", {
+        campaignId: campaign._id
+      });
+      if (res.data.success && res.data.room) {
+        navigate(`/chats/${res.data.room._id}`);
+      }
+    } catch (error) {
+      console.error("Error opening chat:", error);
+      const msg = error?.response?.data?.error || error?.message || "Failed to open chat";
+      toast.error(msg);
+    }
+  };
+
+  const handlePageChange = (newPage) => {
+    if (newPage >= 1 && newPage <= totalPages) {
+      setPage(newPage);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleStatusChange = (newStatus) => {
+    setStatus(newStatus);
+    setPage(1);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader />
+      </div>
+    );
+  }
+
+  if (editingProfile) {
+    return (
+      <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-5xl mx-auto">
+          <button
+            onClick={() => setEditingProfile(false)}
+            className="mb-6 flex items-center text-gray-600 hover:text-gray-900 transition-colors"
+          >
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back to Dashboard
+          </button>
+          <ProfileEditor
+            userRole="influencer"
+            onCancel={() => setEditingProfile(false)}
+            onSave={(updatedProfile) => {
+              setInfluencerData(prev => ({ ...prev, ...updatedProfile }));
+              setEditingProfile(false);
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-gray-100 to-white py-8 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-6 grid md:grid-cols-4 gap-6">
+        <aside className="md:col-span-1 space-y-6">
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-semibold text-slate-900">Influencer</h4>
+                <p className="text-xs text-slate-500">Dashboard</p>
+              </div>
+              <div className="text-xs">
+                <span className="inline-block rounded-full px-2 py-1 bg-indigo-50 text-indigo-700 text-xs">Pro</span>
+              </div>
+            </div>
+            <nav className="mt-4 space-y-1">
+              <NavLink
+                to="/influencer/dashboard"
+                className={({ isActive }) =>
+                  `block px-3 py-2 rounded-lg text-sm ${isActive ? "bg-indigo-50 text-indigo-700 font-semibold" : "text-slate-700 hover:bg-gray-50"}`
+                }
+              >
+                Campaign List
+              </NavLink>
+              <NavLink to="/influencer/proposals" className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-gray-50">
+                My Proposals
+              </NavLink>
+              <NavLink to="/influencer/suggestion" className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-gray-50">
+                Suggested Campaigns
+              </NavLink>
+              <NavLink
+                to="/chats"
+                className="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-gray-50"
+              >
+                My Chats
+              </NavLink>
+            </nav>
+          </div>
+
+          {influencerData && (
+            <div className="bg-white rounded-2xl shadow-sm p-4 border border-gray-100 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center overflow-hidden">
+                  {influencerData.avatar_url ? (
+                    <img
+                      src={influencerData.avatar_url}
+                      alt={influencerData.name || "Influencer avatar"}
+                      className="w-full h-full object-cover"
+                      onError={(e) => { e.currentTarget.src = "https://via.placeholder.com/80?text=Profile"; }}
+                    />
+                  ) : <User className="h-5 w-5 text-indigo-500" />}
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Influencer snapshot</p>
+                  <h4 className="text-sm font-semibold text-slate-900">{influencerData.name || "Your profile"}</h4>
+                  {influencerData.category && <p className="text-xs text-slate-500">{influencerData.category}</p>}
+                </div>
+              </div>
+              <button
+                onClick={() => setEditingProfile(true)}
+                className="w-full mt-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-xs rounded-lg border border-indigo-100 text-indigo-600 hover:bg-indigo-50 transition"
+              >
+                <Edit2 className="h-3 w-3" />
+                Update profile
+              </button>
+            </div>
+          )}
+        </aside>
+
+        <section className="md:col-span-3 space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold text-slate-900">Campaigns</h2>
+              <p className="text-sm text-slate-500 mt-1">Explore and apply to brand opportunities ({total} total)</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setEditingProfile(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm rounded-lg bg-white border border-indigo-200 text-indigo-600 hover:bg-indigo-50 shadow-sm"
+              >
+                <Edit2 className="h-4 w-4" /> Edit Profile
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search campaigns..."
+              className="flex-1 px-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <select
+              value={status}
+              onChange={(e) => handleStatusChange(e.target.value)}
+              className="px-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="All">All Campaigns</option>
+              <option value="active">Active</option>
+              <option value="completed">Completed</option>
+            </select>
+          </div>
+
+          {campaigns.length > 0 ? (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {campaigns
+                .filter((c) => !query || c.title?.toLowerCase().includes(query.toLowerCase()))
+                .map((campaign) => (
+                  <CampaignCard
+                    key={campaign._id}
+                    campaign={campaign}
+                    onOpenProposal={() => openProposalModal(campaign)}
+                    onOpenView={() => openCampaignView(campaign)}
+                    onOpenBrandProfile={() => openBrandProfile(campaign)}
+                    onChatNow={() => handleChatNow(campaign)}
+                  />
+                ))}
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-12 text-center">
+              <p className="text-slate-500">No campaigns found</p>
+            </div>
+          )}
+
+          {totalPages > 1 && (
+            <div className="flex justify-center items-center gap-2 mt-8">
+              <button
+                onClick={() => handlePageChange(page - 1)}
+                disabled={page === 1}
+                className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Previous
+              </button>
+
+              <div className="flex items-center gap-2">
+                {[...Array(totalPages)].map((_, i) => {
+                  const pageNum = i + 1;
+                  if (
+                    pageNum === 1 ||
+                    pageNum === totalPages ||
+                    (pageNum >= page - 1 && pageNum <= page + 1)
+                  ) {
+                    return (
+                      <button
+                        key={pageNum}
+                        onClick={() => handlePageChange(pageNum)}
+                        className={`px-4 py-2 rounded-lg border ${page === pageNum
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                          }`}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  } else if (pageNum === page - 2 || pageNum === page + 2) {
+                    return <span key={pageNum} className="px-2 text-gray-400">...</span>;
+                  }
+                  return null;
+                })}
+              </div>
+
+              <button
+                onClick={() => handlePageChange(page + 1)}
+                disabled={page === totalPages}
+                className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          <div className="text-center mt-4 text-sm text-gray-500">
+            Page {page} of {totalPages} • Showing {campaigns.length} of {total} campaigns
+          </div>
+        </section>
+      </div>
+
+      {isModalOpen && selectedCampaign && (
+        <ProposalModal
+          isOpen={isModalOpen}
+          campaign={selectedCampaign}
+          onClose={() => {
+            setIsModalOpen(false);
+            setSelectedCampaign(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
